@@ -1,5 +1,5 @@
 # SC-MouseUI (StarCraft EUD Mouse UI 라이브러리)
-
+👉 **[MouseUI 웹 에디터 바로가기](https://ddussstar.github.io/textui/)**
 스타크래프트 리마스터(EUD / epScript)에서 마우스 호버·클릭으로 동작하는 텍스트 UI를 **좌표 노가다 없이** 쉽게 만들기 위한 라이브러리 및 웹 비주얼 에디터 세트입니다.
 
 ## 주요 기능
