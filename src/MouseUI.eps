@@ -1,0 +1,535 @@
+import PluginVariables as msqcvar;
+// ===================================================
+//  MouseUI.eps (System.eps 통합 단일 파일 버전)
+//  - Line 기반 Y좌표 자동 판정 + 좌/중/우 정렬
+//  - 호버/클릭/실패 효과음 + 쿨타임 + 조건부 비활성화
+// ===================================================
+// [필수 MSQC 플러그인 설정]
+// readMode.Exactly(1); MouseDown(L) : mouseClick, 1
+// readMode.Exactly(1); MouseDown(L); val, 0x6CDDC4 : mouseUserX
+// readMode.Exactly(1); MouseDown(L); val, 0x6CDDC8 : mouseUserY
+// readMode.Exactly(1); MouseDown(L); val, screenSizeX : screenUserX
+
+// ---------------------------------------------------
+// 맵 환경 설정 (맵에 맞게 2가지만 확인하세요)
+// ---------------------------------------------------
+const MAP_HALF_SIZE  = 128 * 16;          // 맵 크기 * 16 (128x128 맵 = 2048, 256x256 맵 = 4096)
+const checkscreenLoc = $L("checkScreen"); // 화면 크기 측정용 로케이션 이름
+
+// DisplayAt(0)의 시작 Y 픽셀 (노트 공식: 94, TextUIBuilder 기준: 111)
+// 인게임에서 위/아래로 반 줄 정도 어긋나면 이 숫자 하나만 조절하세요.
+const TEXT_BASE_Y = 111;
+const TEXT_LINE_H = 16;
+
+// ---------------------------------------------------
+// 마우스 & 화면 전역 변수 (기존 System.eps 통합)
+// ---------------------------------------------------
+var readMode    = 1; // 1 = MSQC 마우스 입력 활성화, 0 = 비활성화
+var screenGridX = 0;
+var screenGridY = 0;
+var screenSizeX = 0;
+var screenSizeY = 0;
+var mouseX      = 0;
+var mouseY      = 0;
+
+const mouseMX     = EPD(0x6CDDC4); // 마우스 상대좌표 X 오프셋
+const mouseMY     = EPD(0x6CDDC8); // 마우스 상대좌표 Y 오프셋
+
+// MSQC 공유 변수
+const mouseClick  = PVariable();   // 공유화된 마우스 클릭 상태
+const mouseUserX  = PVariable();   // 공유화된 마우스 X좌표
+const mouseUserY  = PVariable();   // 공유화된 마우스 Y좌표
+const screenUserX = PVariable();   // 공유화된 화면 X축 절반 크기
+
+// 텍스트 갱신 플래그 (갱신이 필요할 때만 1로 설정)
+const textUpdate  = PVariable();
+
+// 동기화된 전역 프레임 카운터
+var gameFrame = 0;
+
+// ---------------------------------------------------
+// 필수 초기화 & 매 프레임 갱신 함수
+// ---------------------------------------------------
+
+// [onPluginStart에서 1회 호출] MSQC 변수 등록
+function init() {
+    EUDRegisterObjectToNamespace("readMode", readMode);
+    EUDRegisterObjectToNamespace("mouseClick", mouseClick);
+    EUDRegisterObjectToNamespace("screenSizeX", screenSizeX);
+    EUDRegisterObjectToNamespace("mouseUserX", mouseUserX);
+    EUDRegisterObjectToNamespace("mouseUserY", mouseUserY);
+    EUDRegisterObjectToNamespace("screenUserX", screenUserX);
+}
+
+// 화면 크기 및 로컬 마우스 좌표 측정
+function checkScreenMouse() {
+    const oldcp = getcurpl();
+    setcurpl(getuserplayerid());
+    
+    mouseX = dwread_epd(mouseMX);
+    mouseY = dwread_epd(mouseMY);
+    screenGridX = dwread_epd(EPD(0x62848C));
+    screenGridY = dwread_epd(EPD(0x6284A8));
+    setloc(checkscreenLoc, MAP_HALF_SIZE, MAP_HALF_SIZE);
+    CenterView(checkscreenLoc);
+    const ScreenX2 = dwread_epd(EPD(0x62848C));
+    const ScreenY2 = dwread_epd(EPD(0x6284A8));
+    screenSizeX = MAP_HALF_SIZE - ScreenX2;
+    screenSizeY = MAP_HALF_SIZE - ScreenY2;
+    const screenX = screenGridX + screenSizeX;
+    const screenY = screenGridY + screenSizeY;
+    setloc(checkscreenLoc, screenX, screenY);
+    CenterView(checkscreenLoc);
+    
+    setcurpl(oldcp);
+}
+
+// [beforeTriggerExec에서 매 프레임 1회 호출] 프레임 증가 + 마우스/화면 갱신
+function update() {
+    gameFrame++;
+    checkScreenMouse();
+}
+
+// ---------------------------------------------------
+// 상수 정의
+// ---------------------------------------------------
+const ALIGN_LEFT   = 0; // 좌측 정렬 (일반 텍스트)
+const ALIGN_CENTER = 1; // 중앙 정렬 (\x13)
+const ALIGN_RIGHT  = 2; // 우측 정렬 (\x12)
+
+const CLICK_FLASH_TIME = 4;
+const PBIT = [1, 2, 4, 8, 16, 32, 64, 128];
+
+const COL_NONE    = Db("");
+const COL_BLUE    = Db("\x02");
+const COL_YELLOW  = Db("\x03");
+const COL_WHITE   = Db("\x04");
+const COL_GRAY    = Db("\x05");
+const COL_RED     = Db("\x06");
+const COL_GREEN   = Db("\x07");
+const COL_RED2    = Db("\x08");
+const COL_YELLOW2 = Db("\x17");
+const COL_ORANGE  = Db("\x1E");
+const COL_CYAN    = Db("\x1F");
+
+const SND_NONE  = 0; // 무음
+const SND_CLICK = 1; // 기본 버튼 클릭음
+const SND_BNET  = 2; // 배틀넷 클릭음
+const SND_BUZZ  = 3; // 비활성화/쿨타임 경고음
+const SND_TRANS = 4; // 통신 비프음
+const SND_HOVER = 5; // 마우스 호버음 (mouseover.wav)
+
+// 마우스 Y좌표 -> 텍스트 줄 번호(0~10) 변환
+function getMouseLine(my) {
+    if (my < TEXT_BASE_Y) return 99;
+    return (my - TEXT_BASE_Y) / TEXT_LINE_H;
+}
+
+function _playSound(soundId) {
+    if (soundId == SND_CLICK)      PlayWAV("sound\\glue\\mousedown2.wav");
+    else if (soundId == SND_BNET)  PlayWAV("sound\\glue\\bnetclick.wav");
+    else if (soundId == SND_BUZZ)  PlayWAV("sound\\misc\\buzz.wav");
+    else if (soundId == SND_TRANS) PlayWAV("sound\\misc\\transmission.wav");
+    else if (soundId == SND_HOVER) PlayWAV("sound\\glue\\mouseover.wav");
+}
+
+function _adjustX(rawX, scrHalfX, align) {
+    if (align == ALIGN_CENTER) {
+        return rawX + 320 - scrHalfX;
+    } else if (align == ALIGN_RIGHT) {
+        return rawX + 640 - scrHalfX * 2;
+    }
+    return rawX;
+}
+
+// ---------------------------------------------------
+// 1. 일반 텍스트 UI용 버튼 (Y좌표 대신 line 번호 사용)
+// ---------------------------------------------------
+object UIButton {
+    var line;
+    var x1, x2;
+    var align;
+    var normalColor, hoverColor, clickColor, disabledColor;
+    var hovered;
+    var clickTimer;
+    var disabledMask;
+    var cooldown;
+    var hoverSound;
+    var clickSound;
+    var failSound;
+    var cd0, cd1, cd2, cd3, cd4, cd5, cd6, cd7;
+    
+    function constructor(line, x1, x2, align, normalColor, hoverColor, clickColor) {
+        this.line = line;
+        this.x1 = x1;
+        this.x2 = x2;
+        this.align = align;
+        this.normalColor = normalColor;
+        this.hoverColor = hoverColor;
+        this.clickColor = clickColor;
+        this.disabledColor = COL_GRAY;
+        this.hovered = 0;
+        this.clickTimer = 0;
+        this.disabledMask = 0;
+        this.cooldown = 0;
+        this.hoverSound = SND_HOVER;
+        this.clickSound = SND_CLICK;
+        this.failSound = SND_NONE;
+        this.cd0 = 0; this.cd1 = 0; this.cd2 = 0; this.cd3 = 0;
+        this.cd4 = 0; this.cd5 = 0; this.cd6 = 0; this.cd7 = 0;
+    }
+    
+    function _getCD(cp) {
+        if (cp == 0) return this.cd0;
+        if (cp == 1) return this.cd1;
+        if (cp == 2) return this.cd2;
+        if (cp == 3) return this.cd3;
+        if (cp == 4) return this.cd4;
+        if (cp == 5) return this.cd5;
+        if (cp == 6) return this.cd6;
+        if (cp == 7) return this.cd7;
+        return 0;
+    }
+    
+    function _setCD(cp, val) {
+        if (cp == 0) this.cd0 = val;
+        else if (cp == 1) this.cd1 = val;
+        else if (cp == 2) this.cd2 = val;
+        else if (cp == 3) this.cd3 = val;
+        else if (cp == 4) this.cd4 = val;
+        else if (cp == 5) this.cd5 = val;
+        else if (cp == 6) this.cd6 = val;
+        else if (cp == 7) this.cd7 = val;
+    }
+    
+function setCooldown(frames) { this.cooldown = frames; }
+function setSound(clickSnd, failSnd) { this.clickSound = clickSnd; this.failSound = failSnd; }
+function setHoverSound(hoverSnd) { this.hoverSound = hoverSnd; }
+    
+    function isOnCooldown(cp) {
+        if (this._getCD(cp) > gameFrame) return true;
+        return false;
+    }
+    
+    function getRemainCooldown(cp) {
+        const target = this._getCD(cp);
+        if (target > gameFrame) return target - gameFrame;
+        return 0;
+    }
+    
+    function isDisabled(cp) {
+        if ((this.disabledMask & PBIT[cp]) != 0) return true;
+        return false;
+    }
+    
+    function setDisabled(cp, flag) {
+        const bit = PBIT[cp];
+        if (flag != 0) {
+            if ((this.disabledMask & bit) == 0) {
+                this.disabledMask += bit;
+                if (IsUserCP()) {
+                    this.hovered = 0;
+                    this.clickTimer = 0;
+                    textUpdate[cp] = 1;
+                }
+            }
+        } else {
+            if ((this.disabledMask & bit) != 0) {
+                this.disabledMask -= bit;
+                if (IsUserCP()) {
+                    textUpdate[cp] = 1;
+                }
+            }
+        }
+    }
+    
+    function updateHover(cp) {
+        if (this.isDisabled(cp)) return;
+        
+        if (this.clickTimer > 0) {
+            this.clickTimer--;
+            if (this.clickTimer == 0) {
+                textUpdate[cp] = 1;
+            }
+        }
+        
+        const mx = _adjustX(mouseX, screenSizeX, this.align);
+        const curLine = getMouseLine(mouseY);
+        
+        if (curLine == this.line && this.x1 <= mx && mx <= this.x2) {
+            if (this.hovered == 0) {
+                this.hovered = 1;
+                _playSound(this.hoverSound);
+                textUpdate[cp] = 1;
+            }
+        } else {
+            if (this.hovered == 1) {
+                this.hovered = 0;
+                textUpdate[cp] = 1;
+            }
+        }
+    }
+    
+    function isClicked(cp) {
+        if (mouseClick[cp] == 1) {
+            const mx = _adjustX(mouseUserX[cp], screenUserX[cp], this.align);
+            const curLine = getMouseLine(mouseUserY[cp]);
+            
+            if (curLine == this.line && this.x1 <= mx && mx <= this.x2) {
+                if (this.isDisabled(cp)) {
+                    _playSound(this.failSound);
+                    return false;
+                }
+                if (this.isOnCooldown(cp)) {
+                    _playSound(this.failSound);
+                    return false;
+                }
+                
+                if (this.cooldown > 0) {
+                    this._setCD(cp, gameFrame + this.cooldown);
+                }
+                _playSound(this.clickSound);
+                
+                if (IsUserCP()) {
+                    this.clickTimer = CLICK_FLASH_TIME;
+                    textUpdate[cp] = 1;
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+    
+    function color(cp) {
+        if (this.isDisabled(cp)) return this.disabledColor;
+        if (this.clickTimer > 0) return this.clickColor;
+        if (this.hovered == 1)   return this.hoverColor;
+        return this.normalColor;
+    }
+};
+
+// ---------------------------------------------------
+// 2. 에러줄(eprintln) 전용 버튼
+// ---------------------------------------------------
+object ErrorButton {
+    var x1, y1, x2, y2;
+    var normalColor, hoverColor, clickColor, disabledColor;
+    var hoveredMask;
+    var disabledMask;
+    var cooldown;
+    var clickSound;
+    var failSound;
+    var t0, t1, t2, t3, t4, t5, t6, t7;
+    var cd0, cd1, cd2, cd3, cd4, cd5, cd6, cd7;
+    
+    function constructor(x1, y1, x2, y2, normalColor, hoverColor, clickColor) {
+        this.x1 = x1;
+        this.y1 = y1;
+        this.x2 = x2;
+        this.y2 = y2;
+        this.normalColor = normalColor;
+        this.hoverColor = hoverColor;
+        this.clickColor = clickColor;
+        this.disabledColor = COL_GRAY;
+        this.hoveredMask = 0;
+        this.disabledMask = 0;
+        this.cooldown = 0;
+        this.clickSound = SND_CLICK;
+        this.failSound = SND_NONE;
+        this.t0 = 0; this.t1 = 0; this.t2 = 0; this.t3 = 0;
+        this.t4 = 0; this.t5 = 0; this.t6 = 0; this.t7 = 0;
+        this.cd0 = 0; this.cd1 = 0; this.cd2 = 0; this.cd3 = 0;
+        this.cd4 = 0; this.cd5 = 0; this.cd6 = 0; this.cd7 = 0;
+    }
+    
+    function _getTimer(cp) {
+        if (cp == 0) return this.t0;
+        if (cp == 1) return this.t1;
+        if (cp == 2) return this.t2;
+        if (cp == 3) return this.t3;
+        if (cp == 4) return this.t4;
+        if (cp == 5) return this.t5;
+        if (cp == 6) return this.t6;
+        if (cp == 7) return this.t7;
+        return 0;
+    }
+    
+    function _setTimer(cp, val) {
+        if (cp == 0) this.t0 = val;
+        else if (cp == 1) this.t1 = val;
+        else if (cp == 2) this.t2 = val;
+        else if (cp == 3) this.t3 = val;
+        else if (cp == 4) this.t4 = val;
+        else if (cp == 5) this.t5 = val;
+        else if (cp == 6) this.t6 = val;
+        else if (cp == 7) this.t7 = val;
+    }
+    
+    function _getCD(cp) {
+        if (cp == 0) return this.cd0;
+        if (cp == 1) return this.cd1;
+        if (cp == 2) return this.cd2;
+        if (cp == 3) return this.cd3;
+        if (cp == 4) return this.cd4;
+        if (cp == 5) return this.cd5;
+        if (cp == 6) return this.cd6;
+        if (cp == 7) return this.cd7;
+        return 0;
+    }
+    
+    function _setCD(cp, val) {
+        if (cp == 0) this.cd0 = val;
+        else if (cp == 1) this.cd1 = val;
+        else if (cp == 2) this.cd2 = val;
+        else if (cp == 3) this.cd3 = val;
+        else if (cp == 4) this.cd4 = val;
+        else if (cp == 5) this.cd5 = val;
+        else if (cp == 6) this.cd6 = val;
+        else if (cp == 7) this.cd7 = val;
+    }
+    
+function setCooldown(frames) { this.cooldown = frames; }
+function setSound(clickSnd, failSnd) { this.clickSound = clickSnd; this.failSound = failSnd; }
+    
+    function isOnCooldown(cp) {
+        if (this._getCD(cp) > gameFrame) return true;
+        return false;
+    }
+    
+    function isDisabled(cp) {
+        if ((this.disabledMask & PBIT[cp]) != 0) return true;
+        return false;
+    }
+    
+    function setDisabled(cp, flag) {
+        const bit = PBIT[cp];
+        if (flag != 0) {
+            if ((this.disabledMask & bit) == 0) {
+                this.disabledMask += bit;
+                if ((this.hoveredMask & bit) != 0) this.hoveredMask -= bit;
+                this._setTimer(cp, 0);
+            }
+        } else {
+            if ((this.disabledMask & bit) != 0) {
+                this.disabledMask -= bit;
+            }
+        }
+    }
+    
+    function updateHover(cp) {
+        if (this.isDisabled(cp)) return;
+        const t = this._getTimer(cp);
+        if (t > 0) this._setTimer(cp, t - 1);
+        
+        const mx = mouseUserX[cp] + 320 - screenUserX[cp];
+        const my = mouseUserY[cp];
+        const bit = PBIT[cp];
+        
+        if (this.x1 <= mx && mx <= this.x2 && this.y1 <= my && my <= this.y2) {
+            if ((this.hoveredMask & bit) == 0) this.hoveredMask += bit;
+        } else {
+            if ((this.hoveredMask & bit) != 0) this.hoveredMask -= bit;
+        }
+    }
+    
+    function isClicked(cp) {
+        if (mouseClick[cp] == 1) {
+            const mx = mouseUserX[cp] + 320 - screenUserX[cp];
+            const my = mouseUserY[cp];
+            if (this.x1 <= mx && mx <= this.x2 && this.y1 <= my && my <= this.y2) {
+                if (this.isDisabled(cp) || this.isOnCooldown(cp)) {
+                    _playSound(this.failSound);
+                    return false;
+                }
+                if (this.cooldown > 0) this._setCD(cp, gameFrame + this.cooldown);
+                _playSound(this.clickSound);
+                this._setTimer(cp, CLICK_FLASH_TIME);
+                return true;
+            }
+        }
+        return false;
+    }
+    
+    function color(cp) {
+        if (this.isDisabled(cp))                return this.disabledColor;
+        if (this._getTimer(cp) > 0)             return this.clickColor;
+        if ((this.hoveredMask & PBIT[cp]) != 0) return this.hoverColor;
+        return this.normalColor;
+    }
+};
+
+// ---------------------------------------------------
+// 3. 버튼 묶음(페이지) 객체
+// ---------------------------------------------------
+object UIPage {
+    var buttons: EUDArray;
+    var count;
+    
+    function constructor(buttons: EUDArray, count) {
+        this.buttons = buttons;
+        this.count = count;
+    }
+    
+    function updateHover(cp) {
+        for (var i = 0; i < this.count; i++) {
+            const btn = UIButton.cast(this.buttons[i]);
+            btn.updateHover(cp);
+        }
+    }
+    
+    function resetHover() {
+        for (var i = 0; i < this.count; i++) {
+            const btn = UIButton.cast(this.buttons[i]);
+            btn.hovered = 0;
+            btn.clickTimer = 0;
+        }
+    }
+};
+
+// ---------------------------------------------------
+// 4. 페이지 전환 관리자
+// ---------------------------------------------------
+object PageManager {
+    var p0, p1, p2, p3, p4, p5, p6, p7;
+    
+    function constructor() {
+        this.p0 = 0; this.p1 = 0; this.p2 = 0; this.p3 = 0;
+        this.p4 = 0; this.p5 = 0; this.p6 = 0; this.p7 = 0;
+    }
+    
+    function get(cp) {
+        if (cp == 0) return this.p0;
+        if (cp == 1) return this.p1;
+        if (cp == 2) return this.p2;
+        if (cp == 3) return this.p3;
+        if (cp == 4) return this.p4;
+        if (cp == 5) return this.p5;
+        if (cp == 6) return this.p6;
+        if (cp == 7) return this.p7;
+        return 0;
+    }
+    
+    function _setRaw(cp, pageId) {
+        if (cp == 0) this.p0 = pageId;
+        else if (cp == 1) this.p1 = pageId;
+        else if (cp == 2) this.p2 = pageId;
+        else if (cp == 3) this.p3 = pageId;
+        else if (cp == 4) this.p4 = pageId;
+        else if (cp == 5) this.p5 = pageId;
+        else if (cp == 6) this.p6 = pageId;
+        else if (cp == 7) this.p7 = pageId;
+    }
+    
+    function set(cp, pageId) {
+        if (this.get(cp) != pageId) {
+            this._setRaw(cp, pageId);
+            textUpdate[cp] = 1;
+        }
+    }
+    
+    function toggle(cp, pageA, pageB) {
+        if (this.get(cp) == pageA) this._setRaw(cp, pageB);
+        else                       this._setRaw(cp, pageA);
+        textUpdate[cp] = 1;
+    }
+};

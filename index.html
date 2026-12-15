@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>MouseUI 비주얼 에디터 v2 (StarCraft EUD)</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+    background: #12151c; color: #e2e8f0; display: flex; flex-direction: column; height: 100vh;
+  }
+  header {
+    background: #1a1f2c; border-bottom: 1px solid #2d3748; padding: 10px 16px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  header h1 { margin: 0; font-size: 16px; color: #63b3ed; letter-spacing: 0.5px; }
+  .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  button {
+    background: #2b3548; color: #e2e8f0; border: 1px solid #4a5568; border-radius: 5px;
+    padding: 6px 12px; font-size: 12px; cursor: pointer; transition: 0.12s;
+  }
+  button:hover { background: #3b4861; border-color: #63b3ed; }
+  button.primary { background: #2b6cb0; border-color: #4299e1; color: #fff; font-weight: bold; }
+  button.primary:hover { background: #3182ce; }
+  button.var-btn { background: #22543d; border-color: #38a169; color: #c6f6d5; }
+  button.var-btn:hover { background: #276749; }
+  button.danger { background: #742a2a; border-color: #c53030; }
+  button.danger:hover { background: #9b2c2c; }
+  input, select {
+    background: #0f131a; color: #e2e8f0; border: 1px solid #4a5568; border-radius: 4px;
+    padding: 5px 8px; font-size: 12px;
+  }
+  input[type="range"] { padding: 0; accent-color: #4299e1; cursor: pointer; }
+  .workspace { display: flex; flex: 1; overflow: hidden; }
+  .sidebar {
+    width: 220px; background: #171b26; border-right: 1px solid #2d3748;
+    padding: 12px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto;
+  }
+  .section-title { font-size: 11px; text-transform: uppercase; color: #a0aec0; font-weight: bold; margin-bottom: 4px; }
+  .page-item {
+    padding: 7px 10px; border-radius: 5px; cursor: pointer; font-size: 13px;
+    display: flex; justify-content: space-between; align-items: center;
+    background: #1f2533; margin-bottom: 4px; border: 1px solid transparent;
+  }
+  .page-item.active { background: #2a4365; border-color: #63b3ed; color: #fff; font-weight: bold; }
+  .main {
+    flex: 1; display: flex; flex-direction: column; padding: 14px; gap: 12px; overflow-y: auto;
+  }
+  .preview-wrap {
+    background: #000; border: 2px solid #2d3748; border-radius: 6px; padding: 10px;
+    display: flex; flex-direction: column; align-items: center;
+  }
+  .preview-bar {
+    width: 640px; display: flex; justify-content: space-between; align-items: center;
+    font-size: 11px; color: #a0aec0; margin-bottom: 6px; gap: 10px; flex-wrap: wrap;
+  }
+  .scale-box {
+    display: flex; align-items: center; gap: 6px; background: #111622;
+    padding: 3px 8px; border-radius: 4px; border: 1px solid #2d3748;
+  }
+  #scCanvas {
+    width: 640px; height: 176px; background: #05070a; border: 1px solid #2d3748;
+    cursor: crosshair; display: block;
+  }
+  .line-editor {
+    background: #171b26; border: 1px solid #2d3748; border-radius: 6px; padding: 12px;
+  }
+  .line-tabs { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 10px; }
+  .line-tab {
+    padding: 4px 9px; font-size: 12px; border-radius: 4px; cursor: pointer;
+    background: #1f2533; border: 1px solid #2d3748; color: #cbd5e0;
+  }
+  .line-tab.has-items { border-color: #4a5568; color: #90cdf4; }
+  .line-tab.active { background: #2b6cb0; color: #fff; border-color: #63b3ed; font-weight: bold; }
+  .items-list { display: flex; flex-wrap: wrap; gap: 6px; min-height: 36px; align-items: center; }
+  .chip {
+    padding: 5px 10px; border-radius: 5px; font-size: 12px; cursor: pointer;
+    background: #232a3b; border: 1px solid #4a5568; display: flex; align-items: center; gap: 6px;
+  }
+  .chip.btn-chip { border-color: #4299e1; }
+  .chip.var-chip { border-color: #38a169; background: #1a2e25; }
+  .chip.selected { background: #2c5282; border-color: #90cdf4; box-shadow: 0 0 0 1px #90cdf4; }
+  .badge { font-size: 10px; padding: 1px 5px; border-radius: 3px; background: #1a202c; color: #a0aec0; }
+  .inspector {
+    width: 330px; background: #171b26; border-left: 1px solid #2d3748;
+    padding: 12px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto;
+  }
+  .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; }
+  .field label { font-size: 11px; color: #a0aec0; display: flex; justify-content: space-between; }
+  .color-row { display: flex; gap: 4px; flex-wrap: wrap; }
+  .swatch {
+    width: 20px; height: 20px; border-radius: 3px; cursor: pointer; border: 2px solid transparent;
+  }
+  .swatch.active { border-color: #fff; transform: scale(1.12); }
+  pre {
+    background: #0d1017; border: 1px solid #2d3748; border-radius: 5px; padding: 10px;
+    font-size: 11px; color: #a0f0c5; overflow-x: auto; max-height: 220px; margin: 0;
+    font-family: Consolas, monospace; line-height: 1.45;
+  }
+  .hint { font-size: 11px; color: #718096; line-height: 1.45; }
+</style>
+</head>
+<body>
+<header>
+  <h1>MouseUI 비주얼 에디터 v2 (글자폭 보정 + 동적 변수 지원)</h1>
+  <div class="toolbar">
+    <button onclick="document.getElementById('fileInput').click()">JSON 불러오기</button>
+    <input type="file" id="fileInput" accept=".json" style="display:none" onchange="importJSON(event)">
+    <button class="primary" onclick="downloadJSON()">ui_layout.json 저장</button>
+    <button onclick="copyEpsCode()">epScript 예시 복사</button>
+  </div>
+</header>
+
+<div class="workspace">
+  <!-- 좌측: 페이지 목록 -->
+  <aside class="sidebar">
+    <div>
+      <div class="section-title">페이지 목록</div>
+      <div id="pageList"></div>
+      <button style="width:100%; margin-top:6px" onclick="addPage()">+ 페이지 추가</button>
+    </div>
+    <hr style="border-color:#2d3748; width:100%">
+    <div id="pageSettings">
+      <div class="section-title">현재 페이지 설정</div>
+      <div class="field">
+        <label>페이지 변수명 (영문/숫자/_)</label>
+        <input id="pageNameInput" onchange="updatePageMeta()">
+      </div>
+      <div class="field">
+        <label>텍스트 정렬</label>
+        <select id="pageAlignInput" onchange="updatePageMeta()">
+          <option value="0">좌측 정렬 (ALIGN_LEFT)</option>
+          <option value="1">중앙 정렬 (ALIGN_CENTER / \x13)</option>
+          <option value="2">우측 정렬 (ALIGN_RIGHT / \x12)</option>
+        </select>
+      </div>
+      <button class="danger" style="width:100%; margin-top:4px" onclick="deleteCurrentPage()">현재 페이지 삭제</button>
+    </div>
+    <hr style="border-color:#2d3748; width:100%">
+    <div class="hint">
+      <b>v2 새 기능:</b><br>
+      • <b>폭 배율 슬라이더:</b> 인게임 폰트 폭과 미세하게 다를 때 전체 버튼 X좌표를 일괄 보정합니다.<br>
+      • <b>개별 여백 보정:</b> 버튼마다 좌/우 클릭 판정(x1, x2)을 ±20px 조절할 수 있습니다.<br>
+      • <b>동적 변수:</b> <code>gold[cp]</code> 같은 변수를 넣으면 epScript 코드에 그대로 출력됩니다.
+    </div>
+  </aside>
+
+  <!-- 중앙: 프리뷰 + 줄 편집기 + epScript 미리보기 -->
+  <main class="main">
+    <div class="preview-wrap">
+      <div class="preview-bar">
+        <span id="mouseCoordInfo">마우스: Line -, X: -</span>
+        <div class="scale-box">
+          <span>글자 폭 배율:</span>
+          <input type="range" id="widthScaleSlider" min="0.80" max="1.20" step="0.01" value="1.00" style="width:90px" oninput="updateWidthScale(this.value)">
+          <span id="widthScaleVal" style="color:#63b3ed; font-weight:bold; min-width:36px">1.00x</span>
+          <button style="padding:2px 6px; font-size:10px" onclick="updateWidthScale(1.0)">초기화</button>
+        </div>
+        <label style="cursor:pointer">
+          <input type="checkbox" id="showHitbox" checked onchange="renderCanvas()"> 히트박스 표시
+        </label>
+      </div>
+      <canvas id="scCanvas" width="640" height="176"></canvas>
+    </div>
+
+    <div class="line-editor">
+      <div class="section-title">줄 선택 (DisplayAt 0 ~ 10)</div>
+      <div class="line-tabs" id="lineTabs"></div>
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <span style="font-size:12px; color:#cbd5e0; font-weight:bold;" id="curLineTitle">Line 0 요소</span>
+        <div style="display:flex; gap:6px;">
+          <button onclick="addItem('label')">+ 일반 텍스트</button>
+          <button class="var-btn" onclick="addItem('var')">+ 동적 변수</button>
+          <button class="primary" onclick="addItem('button')">+ 버튼 추가</button>
+        </div>
+      </div>
+      <div class="items-list" id="itemsList"></div>
+    </div>
+
+    <div class="line-editor">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+        <div class="section-title" style="margin:0">자동 생성된 epScript 사용 예시 (참고/복사용)</div>
+        <button onclick="copyEpsCode()">코드 복사</button>
+      </div>
+      <pre id="epsPreview"></pre>
+    </div>
+  </main>
+
+  <!-- 우측: 선택된 요소 속성 -->
+  <aside class="inspector">
+    <div class="section-title">선택된 요소 속성</div>
+    <div id="inspectorBody" class="hint">줄에서 텍스트, 변수, 버튼을 클릭해 편집하세요.</div>
+  </aside>
+</div>
+
+<script>
+const SC_COLORS = [
+  { code: 4,  name: '흰색(\\x04)',   hex: '#e8e8e8' },
+  { code: 2,  name: '파랑(\\x02)',   hex: '#8899ff' },
+  { code: 3,  name: '노랑(\\x03)',   hex: '#f5e050' },
+  { code: 5,  name: '회색(\\x05)',   hex: '#808080' },
+  { code: 6,  name: '빨강(\\x06)',   hex: '#ff4444' },
+  { code: 7,  name: '초록(\\x07)',   hex: '#44dd44' },
+  { code: 8,  name: '진빨강(\\x08)', hex: '#e02020' },
+  { code: 23, name: '밝노랑(\\x17)', hex: '#ffff66' },
+  { code: 30, name: '주황(\\x1E)',   hex: '#ff9933' },
+  { code: 31, name: '하늘(\\x1F)',   hex: '#44eeff' },
+];
+
+const COLOR_HEX = Object.fromEntries(SC_COLORS.map(c => [c.code, c.hex]));
+const LEFT_ORIGIN = 10;
+const RIGHT_ORIGIN = 8;
+
+let state = {
+  version: 2,
+  widthScale: 1.0,
+  pages: [
+    {
+      name: "shop",
+      align: 1,
+      lines: [
+        { line: 1, items: [{ type: "label", text: "━━━━━━ 상점 메뉴 ━━━━━━", color: 30 }] },
+        { line: 2, items: [
+          { type: "label", text: "보유 골드: ", color: 4 },
+          { type: "var", expr: "gold[cp]", sample: "12500", color: 23 },
+          { type: "label", text: " G", color: 4 }
+        ]},
+        { line: 4, items: [
+          { type: "button", id: "btnBuy", text: "[ 무기 구매 ]", normalColor: 2, hoverColor: 31, clickColor: 4, padL: 0, padR: 0 },
+          { type: "label", text: "   ", color: 4 },
+          { type: "button", id: "btnSell", text: "[ 무기 판매 ]", normalColor: 7, hoverColor: 23, clickColor: 4, padL: 0, padR: 0 }
+        ]},
+        { line: 6, items: [
+          { type: "button", id: "btnClose", text: "[ 닫기 ]", normalColor: 4, hoverColor: 8, clickColor: 4, padL: 0, padR: 0 }
+        ]},
+        { line: 8, items: [{ type: "label", text: "━━━━━━━━━━━━━━━━━━━━", color: 30 }] }
+      ]
+    }
+  ]
+};
+
+let curPageIdx = 0;
+let curLine = 4;
+let selItemIdx = 0;
+let hoverPos = { x: -1, y: -1, line: -1 };
+let flashBtnId = null;
+let flashTimer = null;
+
+function getDisplayStr(it) {
+  return it.type === 'var' ? (it.sample || '0') : (it.text || '');
+}
+
+function measureSCTextWidth(str) {
+  let w = 0;
+  for (const ch of str) {
+    const code = ch.charCodeAt(0);
+    if (code >= 0x01 && code <= 0x1F) continue;
+    if (ch === ' ') w += 5;
+    else if (ch === '　') w += 11;
+    else if (code >= 0xAC00 && code <= 0xD7A3) w += 11;
+    else if (code >= 0x2500 && code <= 0x257F) w += 11;
+    else if (code >= 0x3000 && code <= 0x9FFF) w += 11;
+    else if ('ilI1|!.,:;'.includes(ch)) w += 4;
+    else if ('[]()'.includes(ch)) w += 5;
+    else if ('MW@#%'.includes(ch)) w += 9;
+    else w += 6.5;
+  }
+  return Math.round(w * (state.widthScale || 1.0));
+}
+
+function getCurPage() { return state.pages[curPageIdx]; }
+
+function getLineObj(page, lineNum, create = false) {
+  let obj = page.lines.find(l => l.line === lineNum);
+  if (!obj && create) {
+    obj = { line: lineNum, items: [] };
+    page.lines.push(obj);
+    page.lines.sort((a, b) => a.line - b.line);
+  }
+  return obj;
+}
+
+function computePageLayout(page) {
+  const result = [];
+  for (const lineObj of page.lines) {
+    if (!lineObj.items.length) continue;
+    const widths = lineObj.items.map(it => measureSCTextWidth(getDisplayStr(it)));
+    const totalW = widths.reduce((a, b) => a + b, 0);
+
+    let startX = LEFT_ORIGIN;
+    if (page.align === 1) startX = Math.round(320 - totalW / 2);
+    else if (page.align === 2) startX = Math.round(640 - RIGHT_ORIGIN - totalW);
+
+    let cx = startX;
+    lineObj.items.forEach((it, idx) => {
+      const w = widths[idx];
+      const padL = (it.type === 'button' ? Number(it.padL || 0) : 0);
+      const padR = (it.type === 'button' ? Number(it.padR || 0) : 0);
+      result.push({
+        line: lineObj.line,
+        itemIndex: idx,
+        item: it,
+        drawX: cx,
+        x1: Math.max(0, cx - padL),
+        x2: Math.min(640, cx + w + padR),
+        w
+      });
+      cx += w;
+    });
+  }
+  return result;
+}
+
+function updateWidthScale(val) {
+  state.widthScale = Number(val);
+  document.getElementById('widthScaleSlider').value = state.widthScale.toFixed(2);
+  document.getElementById('widthScaleVal').textContent = state.widthScale.toFixed(2) + 'x';
+  renderInspector();
+  renderCanvas();
+  renderEpsPreview();
+}
+
+function renderAll() {
+  document.getElementById('widthScaleSlider').value = (state.widthScale || 1.0).toFixed(2);
+  document.getElementById('widthScaleVal').textContent = (state.widthScale || 1.0).toFixed(2) + 'x';
+  renderPageList();
+  renderLineTabs();
+  renderItemsList();
+  renderInspector();
+  renderCanvas();
+  renderEpsPreview();
+}
+
+function renderPageList() {
+  const list = document.getElementById('pageList');
+  list.innerHTML = '';
+  state.pages.forEach((p, idx) => {
+    const div = document.createElement('div');
+    div.className = 'page-item' + (idx === curPageIdx ? ' active' : '');
+    const btnCnt = computePageLayout(p).filter(x => x.item.type === 'button').length;
+    div.innerHTML = `<span>${p.name}</span><span class="badge">버튼 ${btnCnt}</span>`;
+    div.onclick = () => { curPageIdx = idx; selItemIdx = -1; renderAll(); };
+    list.appendChild(div);
+  });
+  const p = getCurPage();
+  document.getElementById('pageNameInput').value = p.name;
+  document.getElementById('pageAlignInput').value = String(p.align);
+}
+
+function renderLineTabs() {
+  const tabs = document.getElementById('lineTabs');
+  tabs.innerHTML = '';
+  const p = getCurPage();
+  for (let i = 0; i <= 10; i++) {
+    const lObj = getLineObj(p, i);
+    const has = lObj && lObj.items.length > 0;
+    const btn = document.createElement('button');
+    btn.className = 'line-tab' + (has ? ' has-items' : '') + (i === curLine ? ' active' : '');
+    btn.textContent = `L${i}` + (has ? ` (${lObj.items.length})` : '');
+    btn.onclick = () => { curLine = i; selItemIdx = has ? 0 : -1; renderAll(); };
+    tabs.appendChild(btn);
+  }
+  document.getElementById('curLineTitle').textContent = `Line ${curLine} 요소 (DisplayAt(${curLine}))`;
+}
+
+function renderItemsList() {
+  const wrap = document.getElementById('itemsList');
+  wrap.innerHTML = '';
+  const lObj = getLineObj(getCurPage(), curLine);
+  if (!lObj || !lObj.items.length) {
+    wrap.innerHTML = '<span class="hint">이 줄은 비어 있습니다. 우측 버튼으로 요소를 추가하세요.</span>';
+    return;
+  }
+  lObj.items.forEach((it, idx) => {
+    const chip = document.createElement('div');
+    const typeClass = it.type === 'button' ? ' btn-chip' : (it.type === 'var' ? ' var-chip' : '');
+    chip.className = 'chip' + typeClass + (idx === selItemIdx ? ' selected' : '');
+    const colorCode = it.type === 'button' ? it.normalColor : it.color;
+    let labelHtml = '';
+    if (it.type === 'button') labelHtml = `<b>${it.id}</b>: ${escapeHtml(it.text || '')}`;
+    else if (it.type === 'var') labelHtml = `<b>{${escapeHtml(it.expr || 'var')}}</b> (${escapeHtml(it.sample || '0')})`;
+    else labelHtml = escapeHtml(it.text || '(빈칸)');
+
+    chip.innerHTML = `
+      <span style="width:10px;height:10px;border-radius:2px;background:${COLOR_HEX[colorCode] || '#fff'};display:inline-block"></span>
+      <span>${labelHtml}</span>
+    `;
+    chip.onclick = () => { selItemIdx = idx; renderAll(); };
+    wrap.appendChild(chip);
+  });
+}
+
+function renderColorSwatches(curVal, onChangeFn) {
+  return `<div class="color-row">` + SC_COLORS.map(c =>
+    `<div class="swatch ${c.code === curVal ? 'active' : ''}" title="${c.name}" style="background:${c.hex}" onclick="${onChangeFn}(${c.code})"></div>`
+  ).join('') + `</div>`;
+}
+
+function renderInspector() {
+  const body = document.getElementById('inspectorBody');
+  const p = getCurPage();
+  const lObj = getLineObj(p, curLine);
+  if (!lObj || selItemIdx < 0 || selItemIdx >= lObj.items.length) {
+    body.innerHTML = '<div class="hint">편집할 요소를 선택하세요.</div>';
+    return;
+  }
+  const it = lObj.items[selItemIdx];
+  const layout = computePageLayout(p).find(x => x.line === curLine && x.itemIndex === selItemIdx);
+  const typeTag = it.type === 'button' ? 'BUTTON' : (it.type === 'var' ? 'VAR' : 'LABEL');
+
+  let html = `
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+      <span class="badge">${typeTag} | X: ${layout.x1} ~ ${layout.x2} (${layout.x2 - layout.x1}px)</span>
+      <div style="display:flex; gap:4px;">
+        <button onclick="moveItem(-1)" title="왼쪽으로">◀</button>
+        <button onclick="moveItem(1)" title="오른쪽으로">▶</button>
+        <button class="danger" onclick="deleteItem()">삭제</button>
+      </div>
+    </div>
+  `;
+
+  if (it.type === 'button') {
+    html += `
+      <div class="field">
+        <label>버튼 변수명 (영문/숫자/_)</label>
+        <input value="${escapeAttr(it.id)}" oninput="updateItemField('id', this.value)">
+      </div>
+      <div class="field">
+        <label>표시 텍스트 (띄어쓰기 포함)</label>
+        <input value="${escapeAttr(it.text)}" oninput="updateItemField('text', this.value)">
+      </div>
+      <div class="field">
+        <label><span>좌측 히트박스 보정 (padL)</span><span style="color:#63b3ed">${it.padL || 0}px</span></label>
+        <input type="range" min="-20" max="20" step="1" value="${it.padL || 0}" oninput="updateItemNum('padL', this.value)">
+      </div>
+      <div class="field">
+        <label><span>우측 히트박스 보정 (padR)</span><span style="color:#63b3ed">${it.padR || 0}px</span></label>
+        <input type="range" min="-20" max="20" step="1" value="${it.padR || 0}" oninput="updateItemNum('padR', this.value)">
+      </div>
+      <div class="field"><label>기본 색상 (normalColor)</label>${renderColorSwatches(it.normalColor, 'setBtnNormal')}</div>
+      <div class="field"><label>호버 색상 (hoverColor)</label>${renderColorSwatches(it.hoverColor, 'setBtnHover')}</div>
+      <div class="field"><label>클릭 번쩍임 색상 (clickColor)</label>${renderColorSwatches(it.clickColor, 'setBtnClick')}</div>
+    `;
+  } else if (it.type === 'var') {
+    html += `
+      <div class="field">
+        <label>epScript 변수/표현식 (그대로 출력됨)</label>
+        <input value="${escapeAttr(it.expr || '')}" placeholder="예: gold[cp]" oninput="updateItemField('expr', this.value)">
+      </div>
+      <div class="field">
+        <label>미리보기용 샘플 값 (폭 계산 기준)</label>
+        <input value="${escapeAttr(it.sample || '')}" placeholder="예: 99999" oninput="updateItemField('sample', this.value)">
+      </div>
+      <div class="field"><label>텍스트 색상</label>${renderColorSwatches(it.color, 'setLabelColor')}</div>
+      <div class="hint">※ 동적 변수의 자릿수가 바뀌면 같은 줄 오른쪽 버튼의 X좌표가 밀릴 수 있습니다. 변수는 가급적 줄의 맨 오른쪽이나 별도 줄에 두는 것을 권장합니다.</div>
+    `;
+  } else {
+    html += `
+      <div class="field">
+        <label>표시 텍스트 (띄어쓰기 포함)</label>
+        <input value="${escapeAttr(it.text)}" oninput="updateItemField('text', this.value)">
+      </div>
+      <div class="field"><label>텍스트 색상</label>${renderColorSwatches(it.color, 'setLabelColor')}</div>
+    `;
+  }
+
+  body.innerHTML = html;
+}
+
+function renderCanvas() {
+  const canvas = document.getElementById('scCanvas');
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, 640, 176);
+
+  for (let i = 0; i < 11; i++) {
+    const y = i * 16;
+    ctx.fillStyle = (i === curLine) ? 'rgba(66, 153, 225, 0.14)' : (i % 2 === 0 ? 'rgba(255,255,255,0.02)' : 'transparent');
+    ctx.fillRect(0, y, 640, 16);
+    ctx.fillStyle = '#334155';
+    ctx.font = '10px monospace';
+    ctx.fillText(String(i), 2, y + 12);
+  }
+
+  const p = getCurPage();
+  const items = computePageLayout(p);
+  const showHitbox = document.getElementById('showHitbox').checked;
+
+  ctx.font = '13px "Malgun Gothic", sans-serif';
+  ctx.textBaseline = 'top';
+
+  for (const entry of items) {
+    const { line, drawX, x1, x2, w, item } = entry;
+    const y = line * 16;
+    let colorCode = item.color || 4;
+
+    if (item.type === 'button') {
+      const isHover = (hoverPos.line === line && hoverPos.x >= x1 && hoverPos.x <= x2);
+      if (flashBtnId === item.id) colorCode = item.clickColor;
+      else if (isHover) colorCode = item.hoverColor;
+      else colorCode = item.normalColor;
+
+      if (showHitbox) {
+        ctx.setLineDash([]);
+        ctx.strokeStyle = isHover ? '#63b3ed' : 'rgba(99, 179, 237, 0.5)';
+        ctx.strokeRect(x1 + 0.5, y + 0.5, Math.max(x2 - x1, 4) - 1, 15);
+      }
+    } else if (item.type === 'var' && showHitbox) {
+      ctx.setLineDash([2, 2]);
+      ctx.strokeStyle = 'rgba(72, 187, 120, 0.6)';
+      ctx.strokeRect(drawX + 0.5, y + 0.5, Math.max(w, 4) - 1, 15);
+      ctx.setLineDash([]);
+    }
+
+    ctx.fillStyle = COLOR_HEX[colorCode] || '#e8e8e8';
+    ctx.fillText(getDisplayStr(item), drawX, y + 1);
+  }
+}
+
+function renderEpsPreview() {
+  const p = getCurPage();
+  const layout = computePageLayout(p);
+  const btns = layout.filter(x => x.item.type === 'button');
+  const alignPrefix = p.align === 1 ? '\\x13' : (p.align === 2 ? '\\x12' : '');
+
+  let lines = [];
+  lines.push(`import MouseUI as ui;`);
+  lines.push(`import uiLoader as uiData;`);
+  lines.push(``);
+  lines.push(`const t = StringBuffer(1024);`);
+  lines.push(``);
+  lines.push(`// 버튼 선언 (좌표는 ui_layout.json에서 자동 로드)`);
+  btns.forEach(b => {
+    const id = b.item.id;
+    lines.push(`const ${id} = ui.UIButton(uiData.${p.name}.${id}.line, uiData.${p.name}.${id}.x1, uiData.${p.name}.${id}.x2, uiData.${p.name}.${id}.align, uiData.${p.name}.${id}.normalColor, uiData.${p.name}.${id}.hoverColor, uiData.${p.name}.${id}.clickColor);`);
+  });
+  if (btns.length) {
+    lines.push(`const page_${p.name} = ui.UIPage([${btns.map(b => b.item.id).join(', ')}], ${btns.length});`);
+  }
+  lines.push(``);
+  lines.push(`function draw_${p.name}(cp) {`);
+  lines.push(`    if (IsUserCP()) {`);
+  if (btns.length) lines.push(`        page_${p.name}.updateHover(cp);`);
+  const nonEmptyLines = p.lines
+    .filter(lObj => lObj.items && lObj.items.length > 0)
+    .sort((a, b) => a.line - b.line);
+  const firstLine = nonEmptyLines.length ? nonEmptyLines[0].line : 0;
+
+  lines.push(`        if (ui.textUpdate[cp] > 0) {`);
+  lines.push(`            ui.textUpdate[cp] = 0;`);
+  lines.push(`            t.insert(0);`);
+  nonEmptyLines.forEach((lObj, idx) => {
+    const parts = [];
+    if (alignPrefix) parts.push(`"${alignPrefix}"`);
+    lObj.items.forEach(it => {
+      if (it.type === 'button') {
+        parts.push(`ptr2s(${it.id}.color(cp))`);
+        parts.push(`"${escapeEps(it.text)}"`);
+      } else if (it.type === 'var') {
+        const hex = '\\x' + (it.color || 4).toString(16).toUpperCase().padStart(2, '0');
+        parts.push(`"${hex}"`);
+        parts.push(it.expr || '0');
+      } else {
+        const hex = '\\x' + (it.color || 4).toString(16).toUpperCase().padStart(2, '0');
+        parts.push(`"${hex}${escapeEps(it.text)}"`);
+      }
+    });
+    if (idx < nonEmptyLines.length - 1) {
+      const gap = Math.max(1, nonEmptyLines[idx + 1].line - lObj.line);
+      const nl = '\\n'.repeat(gap);
+      const last = parts[parts.length - 1];
+      if (last && last.startsWith('"') && last.endsWith('"')) {
+        parts[parts.length - 1] = last.slice(0, -1) + nl + '"';
+      } else {
+        parts.push(`"${nl}"`);
+      }
+    }
+    lines.push(`            t.append(${parts.join(', ')});`);
+  });
+  lines.push(`        }`);
+  if (nonEmptyLines.length) {
+    lines.push(`        t.DisplayAt(${firstLine});`);
+  }
+  lines.push(`    }`);
+  btns.forEach(b => {
+    lines.push(`    if (${b.item.id}.isClicked(cp)) { /* ${b.item.id} 클릭 처리 */ }`);
+  });
+  lines.push(`}`);
+
+  document.getElementById('epsPreview').textContent = lines.join('\n');
+}
+
+const canvasEl = document.getElementById('scCanvas');
+canvasEl.addEventListener('mousemove', e => {
+  const rect = canvasEl.getBoundingClientRect();
+  const x = Math.round(e.clientX - rect.left);
+  const y = Math.round(e.clientY - rect.top);
+  const line = Math.floor(y / 16);
+  hoverPos = { x, y, line };
+  document.getElementById('mouseCoordInfo').textContent = `마우스: Line ${line}, X: ${x}`;
+  renderCanvas();
+});
+canvasEl.addEventListener('mouseleave', () => {
+  hoverPos = { x: -1, y: -1, line: -1 };
+  document.getElementById('mouseCoordInfo').textContent = `마우스: Line -, X: -`;
+  renderCanvas();
+});
+canvasEl.addEventListener('click', e => {
+  const rect = canvasEl.getBoundingClientRect();
+  const x = Math.round(e.clientX - rect.left);
+  const y = Math.round(e.clientY - rect.top);
+  const line = Math.floor(y / 16);
+  if (line >= 0 && line <= 10) {
+    curLine = line;
+    const layout = computePageLayout(getCurPage());
+    const hit = layout.find(en => en.line === line && x >= en.x1 && x <= en.x2);
+    if (hit) {
+      selItemIdx = hit.itemIndex;
+      if (hit.item.type === 'button') {
+        flashBtnId = hit.item.id;
+        clearTimeout(flashTimer);
+        flashTimer = setTimeout(() => { flashBtnId = null; renderCanvas(); }, 180);
+      }
+    } else {
+      selItemIdx = -1;
+    }
+    renderAll();
+  }
+});
+
+function addPage() {
+  const name = `page${state.pages.length + 1}`;
+  state.pages.push({ name, align: 0, lines: [] });
+  curPageIdx = state.pages.length - 1;
+  curLine = 0; selItemIdx = -1;
+  renderAll();
+}
+function deleteCurrentPage() {
+  if (state.pages.length <= 1) return alert('최소 1개의 페이지는 필요합니다.');
+  state.pages.splice(curPageIdx, 1);
+  curPageIdx = Math.max(0, curPageIdx - 1);
+  selItemIdx = -1;
+  renderAll();
+}
+function updatePageMeta() {
+  const p = getCurPage();
+  const name = document.getElementById('pageNameInput').value.trim().replace(/[^a-zA-Z0-9_]/g, '');
+  if (name) p.name = name;
+  p.align = Number(document.getElementById('pageAlignInput').value);
+  renderAll();
+}
+function addItem(type) {
+  const lObj = getLineObj(getCurPage(), curLine, true);
+  if (type === 'button') {
+    const id = `btn_${curLine}_${lObj.items.length + 1}`;
+    lObj.items.push({ type: 'button', id, text: '[ 버튼 ]', normalColor: 4, hoverColor: 23, clickColor: 31, padL: 0, padR: 0 });
+  } else if (type === 'var') {
+    lObj.items.push({ type: 'var', expr: 'gold[cp]', sample: '9999', color: 23 });
+  } else {
+    lObj.items.push({ type: 'label', text: '텍스트', color: 4 });
+  }
+  selItemIdx = lObj.items.length - 1;
+  renderAll();
+}
+function deleteItem() {
+  const lObj = getLineObj(getCurPage(), curLine);
+  if (!lObj) return;
+  lObj.items.splice(selItemIdx, 1);
+  selItemIdx = Math.min(selItemIdx, lObj.items.length - 1);
+  renderAll();
+}
+function moveItem(dir) {
+  const lObj = getLineObj(getCurPage(), curLine);
+  if (!lObj) return;
+  const ni = selItemIdx + dir;
+  if (ni < 0 || ni >= lObj.items.length) return;
+  [lObj.items[selItemIdx], lObj.items[ni]] = [lObj.items[ni], lObj.items[selItemIdx]];
+  selItemIdx = ni;
+  renderAll();
+}
+function updateItemField(key, val) {
+  const lObj = getLineObj(getCurPage(), curLine);
+  if (!lObj || !lObj.items[selItemIdx]) return;
+  if (key === 'id') val = val.replace(/[^a-zA-Z0-9_]/g, '');
+  lObj.items[selItemIdx][key] = val;
+  renderItemsList(); renderCanvas(); renderEpsPreview(); renderPageList();
+}
+function updateItemNum(key, val) {
+  const lObj = getLineObj(getCurPage(), curLine);
+  if (!lObj || !lObj.items[selItemIdx]) return;
+  lObj.items[selItemIdx][key] = Number(val);
+  renderInspector(); renderCanvas(); renderEpsPreview();
+}
+function setBtnNormal(c) { updateItemField('normalColor', c); renderInspector(); }
+function setBtnHover(c)  { updateItemField('hoverColor', c);  renderInspector(); }
+function setBtnClick(c)  { updateItemField('clickColor', c);  renderInspector(); }
+function setLabelColor(c){ updateItemField('color', c);       renderInspector(); }
+
+function buildExportData() {
+  return {
+    version: 2,
+    widthScale: state.widthScale || 1.0,
+    pages: state.pages.map(p => {
+      const layout = computePageLayout(p);
+      const buttons = layout.filter(x => x.item.type === 'button').map(x => ({
+        id: x.item.id,
+        line: x.line,
+        x1: x.x1,
+        x2: x.x2,
+        align: p.align,
+        normalColor: x.item.normalColor,
+        hoverColor: x.item.hoverColor,
+        clickColor: x.item.clickColor,
+        text: x.item.text
+      }));
+      return { name: p.name, align: p.align, lines: p.lines, buttons };
+    })
+  };
+}
+
+function downloadJSON() {
+  const data = JSON.stringify(buildExportData(), null, 2);
+  const blob = new Blob([data], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'ui_layout.json';
+  a.click();
+}
+
+function importJSON(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(reader.result);
+      if (parsed && Array.isArray(parsed.pages) && parsed.pages.length) {
+        state = parsed;
+        if (!state.widthScale) state.widthScale = 1.0;
+        curPageIdx = 0; curLine = 0; selItemIdx = -1;
+        renderAll();
+      }
+    } catch (err) {
+      alert('JSON 파일 형식이 올바르지 않습니다.');
+    }
+  };
+  reader.readAsText(file);
+}
+
+function copyEpsCode() {
+  navigator.clipboard.writeText(document.getElementById('epsPreview').textContent)
+    .then(() => alert('epScript 코드가 클립보드에 복사되었습니다!'));
+}
+
+function escapeHtml(s) { return s.replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+function escapeAttr(s) { return escapeHtml(s); }
+function escapeEps(s)  { return s.replace(/\\/g, '\\\\').replace(/"/g, '\\"'); }
+
+renderAll();
+</script>
+</body>
+</html>

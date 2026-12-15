@@ -1,0 +1,29 @@
+import PluginVariables as msqcvar;
+import MouseUI as ui;
+import displayText as dt;
+
+function onPluginStart() {
+
+    randomize();
+    ui.init(); // MSQC 변수 등록
+    
+    foreach(cp : EUDLoopPlayer("Human")) {
+        setcurpl(cp);
+        ui.textUpdate[cp] = 1;
+    }
+}
+
+function beforeTriggerExec() {
+
+    SetMemory(0x6509A0, SetTo, 0);
+    ui.update(); // 프레임 카운터 + 마우스/화면 크기 갱신 (루프 바깥에 1회만)
+}
+
+function afterTriggerExec() {
+
+    foreach(cp : EUDLoopPlayer("Human")) {
+        setcurpl(cp);
+        dt.draw_shop(cp);
+        eprintln("X:", ui.mouseX, " Y:", ui.mouseY, " Line:", ui.getMouseLine(ui.mouseY), " scrX:", ui.screenSizeX);
+    }
+}

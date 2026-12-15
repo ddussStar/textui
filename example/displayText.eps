@@ -1,0 +1,32 @@
+import PluginVariables as msqcvar;
+import MouseUI as ui;
+import uiLoader as uiData;
+
+const t = StringBuffer(1024);
+
+// 버튼 선언 (좌표는 ui_layout.json에서 자동 로드)
+const btnBuy = ui.UIButton(uiData.shop.btnBuy.line, uiData.shop.btnBuy.x1, uiData.shop.btnBuy.x2, uiData.shop.btnBuy.align, uiData.shop.btnBuy.normalColor, uiData.shop.btnBuy.hoverColor, uiData.shop.btnBuy.clickColor);
+const btnSell = ui.UIButton(uiData.shop.btnSell.line, uiData.shop.btnSell.x1, uiData.shop.btnSell.x2, uiData.shop.btnSell.align, uiData.shop.btnSell.normalColor, uiData.shop.btnSell.hoverColor, uiData.shop.btnSell.clickColor);
+const btnClose = ui.UIButton(uiData.shop.btnClose.line, uiData.shop.btnClose.x1, uiData.shop.btnClose.x2, uiData.shop.btnClose.align, uiData.shop.btnClose.normalColor, uiData.shop.btnClose.hoverColor, uiData.shop.btnClose.clickColor);
+const page_shop = ui.UIPage([btnBuy, btnSell, btnClose], 3);
+
+const gold = PVariable(list(10000,10000,10000,10000,10000,10000,10000,10000));
+
+function draw_shop(cp) {
+    if (IsUserCP()) {
+        page_shop.updateHover(cp);
+        if (ui.textUpdate[cp] > 0) {
+            ui.textUpdate[cp] = 0;
+            t.insert(0);
+            t.append("\x13", "\x1E━━━━━━ 상점 메뉴 ━━━━━━\n");
+            t.append("\x13", "\x04보유 골드: ", "\x17", gold[cp], "\x04 G\n\n");
+            t.append("\x13", ptr2s(btnBuy.color(cp)), "[ 무기 구매 ]", "\x04   ", ptr2s(btnSell.color(cp)), "[ 무기 판매 ]\n\n");
+            t.append("\x13", ptr2s(btnClose.color(cp)), "[ 닫기 ]\n\n");
+            t.append("\x13", "\x1E━━━━━━━━━━━━━━━━━━━━");
+        }
+        t.DisplayAt(1);
+    }
+if (btnBuy.isClicked(cp)) { /* btnBuy 클릭 처리 */ }
+if (btnSell.isClicked(cp)) { /* btnSell 클릭 처리 */ }
+if (btnClose.isClicked(cp)) { /* btnClose 클릭 처리 */ }
+}
