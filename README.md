@@ -82,7 +82,7 @@ function afterTriggerExec() {
 ---
 
 ## 비주얼 에디터 사용법
-1. `index.html`을 브라우저에서 엽니다. (GitHub Pages 활성화 시: `https://본인아이디.github.io/저장소이름/`)
+1. `index.html`을 브라우저에서 엽니다. (GitHub Pages 활성화 시: `https://ddussstar.github.io/textui/`)
 2. 페이지와 줄(Line 0~10)을 선택해 텍스트, 동적 변수, 버튼을 배치합니다.
 3. **`ui_layout.json 저장`**을 눌러 `TriggerEditor` 폴더에 덮어씁니다.
 4. **`epScript 예시 복사`**로 생성된 코드를 `displayText.eps`에 붙여넣고 클릭 이벤트를 작성합니다.
