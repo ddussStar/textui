@@ -3,13 +3,12 @@ import MouseUI as ui;
 import displayText as dt;
 
 function onPluginStart() {
-
     randomize();
-    ui.init(); // MSQC 변수 등록
-    
+    ui.init();
+
     foreach(cp : EUDLoopPlayer("Human")) {
         setcurpl(cp);
-        ui.textUpdate[cp] = 1;
+        dt.switchPage(cp, dt.PAGE_SHOP); // 처음 열릴 페이지 지정
     }
 }
 
@@ -20,10 +19,8 @@ function beforeTriggerExec() {
 }
 
 function afterTriggerExec() {
-
     foreach(cp : EUDLoopPlayer("Human")) {
         setcurpl(cp);
-        dt.draw_shop(cp);
-        eprintln("X:", ui.mouseX, " Y:", ui.mouseY, " Line:", ui.getMouseLine(ui.mouseY), " scrX:", ui.screenSizeX);
+        dt.render(cp);
     }
 }

@@ -1,32 +1,77 @@
-import PluginVariables as msqcvar;
 import MouseUI as ui;
 import uiLoader as uiData;
 
 const t = StringBuffer(1024);
 
-// 버튼 선언 (좌표는 ui_layout.json에서 자동 로드)
-const btnBuy = ui.UIButton(uiData.shop.btnBuy.line, uiData.shop.btnBuy.x1, uiData.shop.btnBuy.x2, uiData.shop.btnBuy.align, uiData.shop.btnBuy.normalColor, uiData.shop.btnBuy.hoverColor, uiData.shop.btnBuy.clickColor);
-const btnSell = ui.UIButton(uiData.shop.btnSell.line, uiData.shop.btnSell.x1, uiData.shop.btnSell.x2, uiData.shop.btnSell.align, uiData.shop.btnSell.normalColor, uiData.shop.btnSell.hoverColor, uiData.shop.btnSell.clickColor);
+// 1. 페이지 번호 상수 (0 = UI 닫힘)
+const PAGE_NONE = 0;
+const PAGE_SHOP = 1;
+const PAGE_INV  = 2;
+
+// 페이지 관리자 (전역 선언)
+const pageMgr = ui.PageManager();
+
+// --- [페이지 1: 상점] 버튼 선언 ---
+const btnBuy   = ui.UIButton(uiData.shop.btnBuy.line,   uiData.shop.btnBuy.x1,   uiData.shop.btnBuy.x2,   uiData.shop.btnBuy.align,   uiData.shop.btnBuy.normalColor,   uiData.shop.btnBuy.hoverColor,   uiData.shop.btnBuy.clickColor);
+const btnToInv = ui.UIButton(uiData.shop.btnToInv.line, uiData.shop.btnToInv.x1, uiData.shop.btnToInv.x2, uiData.shop.btnToInv.align, uiData.shop.btnToInv.normalColor, uiData.shop.btnToInv.hoverColor, uiData.shop.btnToInv.clickColor);
 const btnClose = ui.UIButton(uiData.shop.btnClose.line, uiData.shop.btnClose.x1, uiData.shop.btnClose.x2, uiData.shop.btnClose.align, uiData.shop.btnClose.normalColor, uiData.shop.btnClose.hoverColor, uiData.shop.btnClose.clickColor);
-const page_shop = ui.UIPage([btnBuy, btnSell, btnClose], 3);
+const page_shop = ui.UIPage([btnBuy, btnToInv, btnClose], 3);
 
-const gold = PVariable(list(10000,10000,10000,10000,10000,10000,10000,10000));
+// --- [페이지 2: 인벤토리] 버튼 선언 ---
+const btnToShop = ui.UIButton(uiData.inv.btnToShop.line, uiData.inv.btnToShop.x1, uiData.inv.btnToShop.x2, uiData.inv.btnToShop.align, uiData.inv.btnToShop.normalColor, uiData.inv.btnToShop.hoverColor, uiData.inv.btnToShop.clickColor);
+const page_inv  = ui.UIPage([btnToShop], 1);
 
+// 2. 페이지 전환 헬퍼 (화면 청소 + 호버 초기화 + 자동 갱신)
+function switchPage(cp, nextPage) {
+    if (pageMgr.get(cp) == nextPage) return;
+
+    pageMgr.set(cp, nextPage); // 내부에서 ui.textUpdate[cp] = 1 자동 처리
+
+    if (IsUserCP()) {
+        // 이전 페이지가 더 길었을 때 남는 줄 지우기
+        DisplayText("\n\n\n\n\n\n\n\n\n\n\n");
+        page_shop.resetHover();
+        page_inv.resetHover();
+    }
+}
+
+// --- 각 페이지 그리기 함수 ---
 function draw_shop(cp) {
     if (IsUserCP()) {
         page_shop.updateHover(cp);
         if (ui.textUpdate[cp] > 0) {
             ui.textUpdate[cp] = 0;
             t.insert(0);
-            t.append("\x13", "\x1E━━━━━━ 상점 메뉴 ━━━━━━\n");
-            t.append("\x13", "\x04보유 골드: ", "\x17", gold[cp], "\x04 G\n\n");
-            t.append("\x13", ptr2s(btnBuy.color(cp)), "[ 무기 구매 ]", "\x04   ", ptr2s(btnSell.color(cp)), "[ 무기 판매 ]\n\n");
-            t.append("\x13", ptr2s(btnClose.color(cp)), "[ 닫기 ]\n\n");
-            t.append("\x13", "\x1E━━━━━━━━━━━━━━━━━━━━");
+            t.append("\x13\x1E━━━━━━ 상점 메뉴 ━━━━━━\n\n");
+            t.append("\x13", ptr2s(btnBuy.color(cp)), "[ 무기 구매 ]\x04   ", ptr2s(btnToInv.color(cp)), "[ 인벤토리 ]\n\n");
+            t.append("\x13", ptr2s(btnClose.color(cp)), "[ 닫기 ]");
         }
         t.DisplayAt(1);
     }
-if (btnBuy.isClicked(cp)) { /* btnBuy 클릭 처리 */ }
-if (btnSell.isClicked(cp)) { /* btnSell 클릭 처리 */ }
-if (btnClose.isClicked(cp)) { /* btnClose 클릭 처리 */ }
+
+    if (btnBuy.isClicked(cp))   { /* 무기 구매 처리 */ }
+    if (btnToInv.isClicked(cp)) { switchPage(cp, PAGE_INV); }
+    if (btnClose.isClicked(cp)) { switchPage(cp, PAGE_NONE); } // UI 닫기
+}
+
+function draw_inv(cp) {
+    if (IsUserCP()) {
+        page_inv.updateHover(cp);
+        if (ui.textUpdate[cp] > 0) {
+            ui.textUpdate[cp] = 0;
+            t.insert(0);
+            t.append("\x13\x1E━━━━━━ 인벤토리 ━━━━━━\n\n");
+            t.append("\x13", ptr2s(btnToShop.color(cp)), "[ 상점으로 돌아가기 ]");
+        }
+        t.DisplayAt(1);
+    }
+
+    if (btnToShop.isClicked(cp)) { switchPage(cp, PAGE_SHOP); }
+}
+
+// 3. 메인 라우터 (현재 페이지에 맞는 함수만 실행)
+function render(cp) {
+    const cur = pageMgr.get(cp);
+    if (cur == PAGE_SHOP)      draw_shop(cp);
+    else if (cur == PAGE_INV)  draw_inv(cp);
 }
